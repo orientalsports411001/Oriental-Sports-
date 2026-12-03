@@ -4,6 +4,7 @@ import { IMAGES, MediaImage } from '../data/media';
 import { STORE_INFO } from '../data/storeInfo';
 import { CourtServiceInquiry } from '../components/courts/CourtServiceInquiry';
 import { InstallationsShowcase } from '../components/courts/InstallationsShowcase';
+import { WorkGallery } from '../components/courts/WorkGallery';
 import { BuildSteps } from '../components/courts/BuildSteps';
 import { ProjectGallery } from '../components/home/ProjectGallery';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -47,6 +48,8 @@ export const CourtsPage: React.FC = () => (
 
     {/* SCS Sports Inspired Installations Showcase */}
     <InstallationsShowcase />
+
+    <WorkGallery />
 
     <section className="container section court-services" aria-label="Detailed technical specifications">
       <Reveal style={{ textAlign: 'center', marginBottom: 'clamp(48px, 6vw, 72px)' }}>

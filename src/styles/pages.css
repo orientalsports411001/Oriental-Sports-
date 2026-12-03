@@ -1317,8 +1317,10 @@
 }
 .contact-band .lead { margin-top: 12px; }
 .contact-band-actions { display: flex; flex-wrap: wrap; gap: 12px; align-self: end; }
+.contact-band { grid-template-columns: minmax(0, 1fr); }
+.contact-band-actions .btn { max-width: 100%; height: auto; min-height: 48px; padding-block: 10px; white-space: normal; text-align: center; }
 @media (min-width: 1024px) {
-  .contact-band { grid-template-columns: 1fr auto; align-items: end; }
+  .contact-band { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 }
 
 /* ---- About ------------------------------------------------------------- */
@@ -2538,3 +2540,15 @@
 }
 
 
+
+/* Courts page: photo gallery of surfaces and courts */
+.work-grid { list-style: none; margin: 32px 0 0; padding: 0; columns: 1; column-gap: 16px; }
+.work-item { break-inside: avoid; margin-bottom: 16px; }
+.work-item figure { margin: 0; }
+.work-item img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--charcoal); }
+.work-item figcaption { margin-top: 8px; font-size: 0.875rem; color: var(--text-secondary); line-height: 1.45; }
+@media (min-width: 640px) { .work-grid { columns: 2; } }
+@media (min-width: 1024px) { .work-grid { columns: 3; column-gap: 20px; } }
+
+/* Courts inquiry buttons wrap on narrow phones instead of pushing the page wider */
+.inquiry-section .btn { max-width: 100%; height: auto; white-space: normal; text-align: center; }
