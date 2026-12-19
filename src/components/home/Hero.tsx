@@ -10,8 +10,8 @@ import { RevealLines, EASE_OUT } from '../motion/Reveal';
  * explicitly requested: no other slides, no redirects, just video and text.
  */
 
-const VIDEO_SRC = '/videos/tennis-hero.webm';
-const VIDEO_POSTER = '/images/hero/hero_tennis_video_poster.webp';
+const VIDEO_SRC = '/videos/sports_fitness_16x9.mp4';
+const VIDEO_POSTER = '/images/hero/sports_fitness_poster.webp';
 
 export const Hero: React.FC = () => {
   const reduced = useReducedMotion();
@@ -68,7 +68,7 @@ export const Hero: React.FC = () => {
                 preload="metadata"
                 aria-hidden="true"
               >
-                <source src={VIDEO_SRC} type="video/webm" />
+                <source src={VIDEO_SRC} type="video/mp4" />
               </video>
             )}
           </div>
