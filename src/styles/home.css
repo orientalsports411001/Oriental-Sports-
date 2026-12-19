@@ -6,13 +6,6 @@
 /* ==========================================================================
    HERO
    ========================================================================== */
-/*
- * Single full-bleed video hero, no carousel/tabs — simplified from a 5-slide
- * rotation per explicit request (just the video and a short text overlay,
- * no other slides, no CTA links). `.hero-slide`/`.hero-media` etc. are kept
- * as the one markup layer (reused as-is, not slide-specific anymore) so the
- * video/scrim/copy positioning didn't need rebuilding from scratch.
- */
 .hero {
   --px: 0px;
   --py: 0px;
@@ -79,49 +72,10 @@
 }
 .hero-slide.is-active .hero-media-inner img { transform: scale(1); }
 
-.hero-media::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-
-/* Scrim: dark gradient so the white headline stays readable over the video. */
-.hero-slide--tennis .hero-media::after {
-  background:
-    linear-gradient(90deg, rgba(5, 5, 5, 0.94) 0%, rgba(5, 5, 5, 0.6) 42%, rgba(5, 5, 5, 0.1) 75%),
-    linear-gradient(0deg, rgba(5, 5, 5, 0.88) 0%, rgba(5, 5, 5, 0) 45%);
-}
-
-.hero-content {
-  position: relative;
-  z-index: 2;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  padding-top: clamp(28px, 6vh, 72px);
-  padding-bottom: clamp(36px, 7vh, 72px);
-}
-
-.hero-copy { max-width: 820px; }
-
-.hero .eyebrow { color: rgba(246, 243, 234, 0.84); }
-
-/* Two lines of hero type never take more than ~40% of the viewport height. */
-.hero-title {
-  font-size: min(var(--fs-hero), max(3.4rem, 19svh));
-  margin: 18px 0 22px;
-}
-
 @media (max-width: 767px) {
   .hero {
     --hero-h: clamp(560px, calc(100svh - var(--header-h)), 880px);
     min-height: var(--hero-h);
-  }
-  .hero-slide--tennis .hero-media::after {
-    background: linear-gradient(0deg, rgba(17, 17, 17, 0.92) 0%, rgba(17, 17, 17, 0.6) 42%, rgba(17, 17, 17, 0.08) 72%);
   }
 }
 

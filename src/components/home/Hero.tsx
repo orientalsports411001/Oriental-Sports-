@@ -1,14 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { RevealLines, EASE_OUT } from '../motion/Reveal';
-
-/**
- * HERO — single full-bleed video, no carousel.
- * Was a 5-slide rotating carousel (tennis/table-tennis/cricket/courts/store,
- * each with its own CTA); simplified down to just the one licensed video the
- * user supplied, playing on loop, with a short text overlay and no links —
- * explicitly requested: no other slides, no redirects, just video and text.
- */
+import { useReducedMotion } from 'framer-motion';
 
 const VIDEO_SRC = '/videos/sports_fitness_16x9.mp4';
 const VIDEO_POSTER = '/images/hero/sports_fitness_poster.webp';
@@ -52,7 +43,8 @@ export const Hero: React.FC = () => {
 
   return (
     <section ref={sectionRef} className="hero hero--single" aria-label="Oriental Sports">
-      <div className="hero-slide hero-slide--tennis is-active">
+      <h1 className="visually-hidden">Oriental Sports Pune</h1>
+      <div className="hero-slide is-active">
         <div className="hero-media">
           <div className="hero-media-inner">
             {reduced ? (
@@ -71,27 +63,6 @@ export const Hero: React.FC = () => {
                 <source src={VIDEO_SRC} type="video/mp4" />
               </video>
             )}
-          </div>
-        </div>
-
-        <div className="hero-content container">
-          <div className="hero-copy">
-            <motion.p
-              className="eyebrow hero-eyebrow"
-              initial={reduced ? false : { opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, ease: EASE_OUT }}
-            >
-              Sports goods · MG Road, Camp
-            </motion.p>
-            <RevealLines
-              as="h1"
-              immediate
-              lines={['Strung for', 'the serve.']}
-              className="display hero-title"
-              delay={0.05}
-              stagger={0.09}
-            />
           </div>
         </div>
       </div>
