@@ -614,8 +614,22 @@ export function ProductsCatalogView({
                           ₹{Number(p.price).toLocaleString('en-IN')}
                         </div>
                         {hasDiscount && (
-                          <div style={{ fontSize: 11, color: 'var(--subtle)', textDecoration: 'line-through' }}>
-                            ₹{Number(p.compare_at_price).toLocaleString('en-IN')}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 11, color: 'var(--subtle)', textDecoration: 'line-through' }}>
+                              ₹{Number(p.compare_at_price).toLocaleString('en-IN')}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 800,
+                                color: 'var(--gold-ink)',
+                                background: 'rgba(201,162,39,0.15)',
+                                padding: '1px 8px',
+                                borderRadius: 9999,
+                              }}
+                            >
+                              {Math.round(((Number(p.compare_at_price) - Number(p.price)) / Number(p.compare_at_price)) * 100)}% off
+                            </span>
                           </div>
                         )}
                       </td>
@@ -660,6 +674,22 @@ export function ProductsCatalogView({
                             }}
                           >
                             Edit
+                          </Link>
+
+                          <Link
+                            href={`/products/new?duplicate=${encodeURIComponent(p.id)}`}
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 700,
+                              color: 'var(--ink)',
+                              textDecoration: 'none',
+                              padding: '5px 10px',
+                              borderRadius: 8,
+                              background: 'rgba(255, 255, 255, 0.04)',
+                              border: '1px solid var(--line)',
+                            }}
+                          >
+                            Duplicate
                           </Link>
 
                           <DeleteProductButton

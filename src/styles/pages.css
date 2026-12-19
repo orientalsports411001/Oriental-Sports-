@@ -1074,7 +1074,10 @@
 /* ---- Courts page ------------------------------------------------------- */
 .page-header-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 
-.court-services { display: flex; flex-direction: column; gap: clamp(64px, 9vw, 128px); }
+.court-services { display: flex; flex-direction: column; gap: clamp(40px, 5vw, 72px); }
+/* Courts page: stacked .section blocks would otherwise add two full section paddings between them */
+.work-gallery.section { padding-bottom: clamp(32px, 4vw, 56px); }
+.court-services.section { padding-top: clamp(32px, 4vw, 56px); }
 
 .court-service {
   display: grid;
@@ -2541,14 +2544,38 @@
 
 
 
-/* Courts page: photo gallery of surfaces and courts */
-.work-grid { list-style: none; margin: 32px 0 0; padding: 0; columns: 1; column-gap: 16px; }
-.work-item { break-inside: avoid; margin-bottom: 16px; }
-.work-item figure { margin: 0; }
-.work-item img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--charcoal); }
-.work-item figcaption { margin-top: 8px; font-size: 0.875rem; color: var(--text-secondary); line-height: 1.45; }
-@media (min-width: 640px) { .work-grid { columns: 2; } }
-@media (min-width: 1024px) { .work-grid { columns: 3; column-gap: 20px; } }
+/* Courts page: photo collage. Tiles are fixed-height cells that tile the grid exactly, so nothing is ragged. */
+.work-grid {
+  list-style: none; margin: 32px 0 0; padding: 0;
+  display: grid; gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 260px;
+}
+.work-item { position: relative; min-width: 0; overflow: hidden; border-radius: 6px; background: var(--charcoal); }
+.work-item figure { position: absolute; inset: 0; margin: 0; }
+.work-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.work-item figcaption {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 14px 12px;
+  font-size: 0.875rem; line-height: 1.4; color: #fff;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0));
+}
+.work-item-a { grid-row: span 2; }
+.work-item-d { grid-row: span 2; }
+.work-item-a img { object-position: 50% 60%; }
+.work-item-c img { object-position: 50% 40%; }
+@media (min-width: 640px) {
+  .work-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 220px; gap: 14px; }
+  .work-item-a { grid-column: 1 / -1; grid-row: span 2; }
+}
+@media (min-width: 1024px) {
+  .work-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 230px; gap: 16px; }
+  .work-item-a { grid-column: 1 / 3; grid-row: 1 / 3; }
+  .work-item-b { grid-column: 3; grid-row: 1; }
+  .work-item-c { grid-column: 3; grid-row: 2; }
+  .work-item-d { grid-column: 1; grid-row: 3 / 5; }
+  .work-item-e { grid-column: 2 / 4; grid-row: 3; }
+  .work-item-f { grid-column: 2 / 4; grid-row: 4; }
+}
 
 /* Courts inquiry buttons wrap on narrow phones instead of pushing the page wider */
 .inquiry-section .btn { max-width: 100%; height: auto; white-space: normal; text-align: center; }

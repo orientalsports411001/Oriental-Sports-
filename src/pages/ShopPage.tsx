@@ -31,6 +31,10 @@ const PRICE_RANGES = [
 ];
 
 const CRICKET_BAT_SIZES = ['Size 3', 'Size 4', 'Size 5', 'Size 6', 'Size F', 'Standard'];
+/** "Size 5" and "Bat 5" are the same bat size, whichever way the admin typed it. */
+const sizeKey = (s: string) => s.trim().replace(/^(size|bat)\s+/i, '').toLowerCase();
+const hasSize = (p: Product, sz: string) =>
+  Boolean(p.sizes?.some((x) => sizeKey(x) === sizeKey(sz)) || p.variants?.some((v) => v.name.includes(sz)));
 
 function FilterSection({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -214,10 +218,7 @@ export const ShopPage: React.FC = () => {
       
       // Cricket bat size filter
       if (selectedBatSize !== 'all') {
-        const hasMatchingSize =
-          p.sizes?.includes(selectedBatSize) ||
-          p.variants?.some((v) => v.name.includes(selectedBatSize));
-        if (!hasMatchingSize) return false;
+        if (!hasSize(p, selectedBatSize)) return false;
       }
 
       if (p.price < priceRange.min || p.price >= priceRange.max) return false;
@@ -252,6 +253,22 @@ export const ShopPage: React.FC = () => {
   }, [allProducts, selectedCategory, selectedSubcategory, selectedBrand, selectedBatSize, priceRange, searchQuery, sortBy]);
 
   // Sport disciplines come from the admin panel, so a new discipline becomes a filter as soon as it has products.
+  // The usual bat sizes, plus any other "Bat ..." size an admin has typed (for example "Bat SH").
+  const batSizeOptions = useMemo(() => {
+    const known = new Set(CRICKET_BAT_SIZES.map(sizeKey));
+    const extra: string[] = [];
+    for (const p of allProducts) {
+      if (p.category !== 'cricket') continue;
+      for (const s of p.sizes ?? []) {
+        if (/^bat\s/i.test(s) && !known.has(sizeKey(s))) {
+          known.add(sizeKey(s));
+          extra.push(s);
+        }
+      }
+    }
+    return [...CRICKET_BAT_SIZES, ...extra];
+  }, [allProducts]);
+
   const categoriesWithStock = useMemo(() => disciplineFilters(disciplines, allProducts), [disciplines, allProducts]);
 
   const FilterContent = (
@@ -388,10 +405,8 @@ export const ShopPage: React.FC = () => {
               />
               <span>All Sizes</span>
             </label>
-            {CRICKET_BAT_SIZES.map((sz) => {
-              const count = relevantProducts.filter(
-                (p) => p.sizes?.includes(sz) || p.variants?.some((v) => v.name.includes(sz))
-              ).length;
+            {batSizeOptions.map((sz) => {
+              const count = relevantProducts.filter((p) => hasSize(p, sz)).length;
               return (
                 <label key={sz} className={`filter-radio ${selectedBatSize === sz ? 'is-checked' : ''}`}>
                   <input

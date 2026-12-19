@@ -65,6 +65,29 @@ function parseSpecRows(formData: FormData): SpecRow[] | undefined {
   }
 }
 
+/** Sizes are a free-form list (S, M, Bat 5, UK 9 ...): trimmed, de-duplicated, capped. `undefined` means the form did not send any. */
+function parseSizes(formData: FormData): string[] | undefined {
+  const raw = formData.get('sizes_json');
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return undefined;
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      const s = String(item ?? '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      const k = s.toLowerCase();
+      if (!s || seen.has(k)) continue;
+      seen.add(k);
+      out.push(s);
+      if (out.length >= 40) break;
+    }
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
@@ -98,10 +121,25 @@ export async function POST(req: Request) {
     // "Enquire on WhatsApp" instead of Add to bag, ticked per product.
     const enquireWhatsapp = getLatestNonEmpty(formData, 'enquire_whatsapp') === '1';
     const specRows = parseSpecRows(formData);
+    const sizesList = parseSizes(formData);
     const seoTitle = getLatestNonEmpty(formData, 'seo_title') || `${name} | Oriental Sports Pune`;
     const seoDescription =
       getLatestNonEmpty(formData, 'seo_description') ||
       (description ? description.slice(0, 160) : `${name} available at Oriental Sports Pune.`);
+
+    // A NEW product (no id, no original address) must not silently overwrite an existing product that has the same web address.
+    if (!productId && !originalSlug) {
+      try {
+        const admin = createServiceRoleClient();
+        const { data: clash } = await admin.from('products').select('id').eq('slug', slug).limit(1);
+        if (clash && clash.length > 0) {
+          return NextResponse.json(
+            { success: false, error: `A product with the web address "${slug}" already exists. Change the product title (or the URL handle) so this one is different.` },
+            { status: 409 }
+          );
+        }
+      } catch {}
+    }
 
     // Update in-place in catalog-store (matches by id, originalSlug, or slug)
     const saved = saveProduct({
@@ -159,12 +197,22 @@ export async function POST(req: Request) {
     const preservedStorefront = await getStorefrontMetadata([productId, originalSlug, saved.slug]);
     if (preservedStorefront) (supaPayload.metadata as any).storefront = preservedStorefront;
 
-    // Specifications: use what the form sent; if it sent none (untouched), keep what is stored.
+    // Specifications and sizes: use what the form sent; if it sent none (untouched), keep what is stored.
+    const existingMeta =
+      specRows === undefined || sizesList === undefined
+        ? await getRowMetadata([productId, originalSlug, saved.slug])
+        : undefined;
     if (specRows !== undefined) {
       supaPayload.metadata.spec_rows = specRows;
-    } else {
-      const existing = await getRowMetadata([productId, originalSlug, saved.slug]);
-      if (Array.isArray(existing?.spec_rows)) supaPayload.metadata.spec_rows = existing!.spec_rows;
+    } else if (Array.isArray(existingMeta?.spec_rows)) {
+      supaPayload.metadata.spec_rows = existingMeta!.spec_rows;
+    }
+    if (sizesList !== undefined) {
+      // `sizes` is a real column; `sizes_set` tells the storefront the admin chose this list, even if it is empty.
+      (supaPayload as Record<string, any>).sizes = sizesList;
+      supaPayload.metadata.sizes_set = true;
+    } else if (existingMeta?.sizes_set) {
+      supaPayload.metadata.sizes_set = true;
     }
 
     // Sync to Supabase (SDK -> REST fallback so uploads/edits ALWAYS reach Supabase)

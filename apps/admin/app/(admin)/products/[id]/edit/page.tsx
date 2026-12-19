@@ -160,6 +160,24 @@ export default async function EditProductPage({
           </div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 900 }}>Edit: {product.name}</h1>
         </div>
+        <Link
+          href={`/products/new?duplicate=${encodeURIComponent(effectiveId)}`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            minHeight: 44,
+            padding: '0 18px',
+            fontSize: 13,
+            fontWeight: 700,
+            color: 'var(--ink)',
+            textDecoration: 'none',
+            borderRadius: 9999,
+            border: '1px solid var(--line)',
+            background: 'rgba(255, 255, 255, 0.04)',
+          }}
+        >
+          Duplicate this product
+        </Link>
       </div>
 
       {searchParams.saved && <p className="success" style={{ marginBottom: 20 }}>{searchParams.saved}</p>}

@@ -52,7 +52,7 @@ export const CourtsPage: React.FC = () => (
     <WorkGallery />
 
     <section className="container section court-services" aria-label="Detailed technical specifications">
-      <Reveal style={{ textAlign: 'center', marginBottom: 'clamp(48px, 6vw, 72px)' }}>
+      <Reveal style={{ textAlign: 'center', marginBottom: 'clamp(16px, 2vw, 32px)' }}>
         <p style={{
           display: 'inline-flex',
           alignItems: 'center',

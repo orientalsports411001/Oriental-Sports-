@@ -20,6 +20,40 @@ interface SpecRow {
   value: string;
 }
 
+/** Quick-add groups for the Sizes box. Sizes themselves are free text: type anything. */
+const SIZE_PRESETS = [
+  { label: 'Clothing XS–XL', sizes: ['XS', 'S', 'M', 'L', 'XL'] },
+  { label: 'Bat 3–SH–F', sizes: ['Bat 3', 'Bat 4', 'Bat 5', 'Bat 6', 'Bat SH', 'Bat F'] },
+  { label: 'Shoes UK 6–11', sizes: ['UK 6', 'UK 7', 'UK 8', 'UK 9', 'UK 10', 'UK 11'] },
+];
+
+/** Split "S, M, L" (or one per line) into clean, trimmed sizes. */
+function splitSizes(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((s) => s.replace(/\s+/g, ' ').trim().slice(0, 30))
+    .filter(Boolean);
+}
+
+/** Add sizes to a list without duplicates (case-insensitive), capped at 40. */
+function mergeSizes(list: string[], extra: string[]): string[] {
+  const out = [...list];
+  const seen = new Set(out.map((s) => s.toLowerCase()));
+  for (const s of extra) {
+    if (out.length >= 40) break;
+    if (seen.has(s.toLowerCase())) continue;
+    seen.add(s.toLowerCase());
+    out.push(s);
+  }
+  return out;
+}
+
+/** Discount percent between an MRP and a selling price, to one decimal ("10", "12.5"). */
+function discountPct(mrp: number, sell: number): string {
+  if (!(mrp > 0) || !(sell > 0) || mrp <= sell) return '';
+  return String(Math.round(((mrp - sell) / mrp) * 1000) / 10);
+}
+
 const SPEC_SUGGESTIONS = ["Material", "Weight", "Dimensions", "Colour", "Size", "Warranty"];
 
 interface ProductFormProps {
@@ -28,6 +62,8 @@ interface ProductFormProps {
   categories: Category[];
   /** Brand tags: defaults, saved brands and brands already used by products. */
   brands?: string[];
+  /** Set when this form is a copy of another product (name of the original). */
+  duplicateOf?: string;
   action: (formData: FormData) => Promise<void>;
   error?: string | null;
 }
@@ -42,14 +78,18 @@ const ATHLETIC_BRANDS = [
   'Oriental Infrastructure',
 ];
 
-export function ProductForm({ initialData, product: productProp, categories, brands, action, error }: ProductFormProps) {
+export function ProductForm({ initialData, product: productProp, categories, brands, duplicateOf, action, error }: ProductFormProps) {
   const data = initialData || productProp;
+  const isDuplicate = Boolean(duplicateOf);
   const [activeTab, setActiveTab] = useState<'details' | 'pricing' | 'media' | 'seo'>('details');
   const [showPreviewOnMobile, setShowPreviewOnMobile] = useState(false);
 
   // Form State
   const [name, setName] = useState(data?.name || '');
-  const [slug, setSlug] = useState(data?.slug || '');
+  const [slug, setSlug] = useState(
+    data?.slug ||
+      (isDuplicate ? String(data?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : '')
+  );
   const [brand, setBrand] = useState(data?.brand || 'SG');
   const [categorySlug, setCategorySlug] = useState(data?.category_slug || 'cricket');
   const [description, setDescription] = useState(data?.description || '');
@@ -57,13 +97,16 @@ export function ProductForm({ initialData, product: productProp, categories, bra
   const [compareAtPrice, setCompareAtPrice] = useState(
     data?.compare_at_price ? String(data.compare_at_price) : ''
   );
+  const [discountInput, setDiscountInput] = useState<string>(() =>
+    discountPct(Number(data?.compare_at_price) || 0, Number(data?.price) || 0)
+  );
   const [images, setImages] = useState<string[]>(data?.images || []);
   const [imageFit, setImageFit] = useState<'cover' | 'contain' | 'fill'>(data?.image_fit || 'cover');
   const [video, setVideo] = useState<UploadedFile | null>(
-    data?.video_url ? { url: data.video_url, publicId: data.video_public_id } : null
+    data?.video_url ? { url: data.video_url, publicId: isDuplicate ? undefined : data.video_public_id } : null
   );
   const [specSheet, setSpecSheet] = useState<UploadedFile | null>(
-    data?.spec_sheet_url ? { url: data.spec_sheet_url, publicId: data.spec_sheet_public_id } : null
+    data?.spec_sheet_url ? { url: data.spec_sheet_url, publicId: isDuplicate ? undefined : data.spec_sheet_public_id } : null
   );
   const [status, setStatus] = useState<string>(data?.status || 'published');
   const [stockQuantity, setStockQuantity] = useState<number>(data?.stock_quantity ?? 10);
@@ -82,9 +125,25 @@ export function ProductForm({ initialData, product: productProp, categories, bra
   const [seoCanonical, setSeoCanonical] = useState(data?.seo_canonical_url || '');
 
   // Dimensional Variants
-  const [sizes, setSizes] = useState<string>(
-    data?.metadata?.available_sizes ? data.metadata.available_sizes.join('\n') : 'Size 3\nSize 4\nSize 5\nSize 6\nHarrow\nFull Size SH'
-  );
+  // Sizes: a free-form list per product (S, M, Bat 5, UK 9 ...). New products start with none.
+  const [sizeList, setSizeList] = useState<string[]>(() => {
+    const stored = Array.isArray(data?.sizes) ? data.sizes : Array.isArray(data?.metadata?.storefront?.sizes) ? data.metadata.storefront.sizes : [];
+    return mergeSizes([], stored.map((s: any) => String(s)));
+  });
+  // Older catalogue items carry priced size options (a price per size). The website shows those instead of the plain list.
+  const legacyVariantNames: string[] = Array.isArray(data?.variants) ? data.variants.map((v: any) => String(v?.name ?? '')).filter(Boolean) : [];
+  const [sizeDraft, setSizeDraft] = useState('');
+  // Only sent when edited (a copy always sends it, since the new product has no stored list yet)
+  const [sizesDirty, setSizesDirty] = useState(isDuplicate);
+  const addSizes = (raw: string[]) => {
+    if (raw.length === 0) return;
+    setSizeList((cur) => mergeSizes(cur, raw));
+    setSizesDirty(true);
+  };
+  const commitSizeDraft = () => {
+    addSizes(splitSizes(sizeDraft));
+    setSizeDraft('');
+  };
   const [variantsJson, setVariantsJson] = useState<string>(
     data?.variants && data.variants.length > 0
       ? JSON.stringify(data.variants, null, 2)
@@ -141,7 +200,7 @@ export function ProductForm({ initialData, product: productProp, categories, bra
     return [];
   });
   // Only sent when edited, so an untouched built-in product keeps its original specification order.
-  const [specsDirty, setSpecsDirty] = useState(false);
+  const [specsDirty, setSpecsDirty] = useState(isDuplicate);
   const changeSpecs = (next: SpecRow[]) => {
     setSpecRows(next);
     setSpecsDirty(true);
@@ -152,9 +211,26 @@ export function ProductForm({ initialData, product: productProp, categories, bra
   const selectedDiscipline = categories.find((c) => c.slug === categorySlug);
   const disciplineEnquires = Boolean(selectedDiscipline?.enquire_whatsapp);
 
+  // MRP, discount % and selling price move together: type a discount and the selling price is worked out;
+  // type a selling price (or change the MRP) and the discount is worked out.
+  const onDiscountChange = (v: string) => {
+    setDiscountInput(v);
+    const pct = Number(v);
+    const mrp = Number(compareAtPrice);
+    if (v.trim() !== '' && mrp > 0 && pct >= 0 && pct < 100) setPrice(String(Math.round(mrp * (1 - pct / 100))));
+  };
+  const onPriceChange = (v: string) => {
+    setPrice(v);
+    setDiscountInput(discountPct(Number(compareAtPrice), Number(v)));
+  };
+  const onMrpChange = (v: string) => {
+    setCompareAtPrice(v);
+    setDiscountInput(discountPct(Number(v), Number(price)));
+  };
+
   const handleNameChange = (val: string) => {
     setName(val);
-    if (!data) {
+    if (!data?.slug) {
       setSlug(
         val
           .toLowerCase()
@@ -273,8 +349,8 @@ export function ProductForm({ initialData, product: productProp, categories, bra
     formData.set('video_public_id', video?.publicId || '');
     formData.set('spec_sheet_url', specSheet?.url || '');
     formData.set('spec_sheet_public_id', specSheet?.publicId || '');
-    formData.set('sizes', sizes || '');
-    formData.set('available_sizes', sizes || '');
+    const pendingSizes = splitSizes(sizeDraft);
+    if (sizesDirty || pendingSizes.length > 0) formData.set('sizes_json', JSON.stringify(mergeSizes(sizeList, pendingSizes)));
     formData.set('variants_json', variantsJson || '[]');
     formData.set('seo_title', seoTitle || `${trimmedName} | Oriental Sports Pune`);
     formData.set('seo_description', seoDescription || trimmedDesc || '');
@@ -300,12 +376,18 @@ export function ProductForm({ initialData, product: productProp, categories, bra
 
     let saveSuccess = false;
     let supabaseSynced = true;
+    let conflictMessage: string | null = null;
     for (const ep of endpoints) {
       try {
         const res = await fetch(ep, {
           method: 'POST',
           body: formData,
         });
+        if (res.status === 409) {
+          const j = await res.json().catch(() => null);
+          conflictMessage = j?.error || 'A product with this web address already exists.';
+          break;
+        }
         if (res.ok) {
           const resJson = await res.json().catch(() => null);
           if (resJson?.success) {
@@ -318,7 +400,8 @@ export function ProductForm({ initialData, product: productProp, categories, bra
     }
 
     if (!saveSuccess) {
-      setSaveError('Failed to save product to the database. Please check your connection and try again.');
+      setSaveError(conflictMessage || 'Failed to save product to the database. Please check your connection and try again.');
+      if (conflictMessage) setActiveTab('details');
       setIsSubmitting(false);
       submitLockRef.current = false;
       return;
@@ -748,26 +831,93 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                 </label>
               </div>
 
-              {/* Sizing & Variants Surface */}
+              {/* Sizes: a free-form list per product */}
               <div className="studio-surface">
                 <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
                   <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 4px', color: 'var(--ink)' }}>
-                    Sizes & Variants
+                    Sizes
                   </h2>
                   <p style={{ margin: 0, fontSize: 13, color: 'var(--subtle)' }}>
-                    Standard dimensional variations (one per line) available for selection by customers.
+                    Type any size this product comes in, for example S, M, L, Bat 5, Bat SH, UK 9 or a racket grip. Customers pick one on the product page. Leave empty if it has no sizes.
                   </p>
                 </div>
 
-                <div>
-                  <textarea
-                    name="available_sizes"
-                    rows={4}
-                    value={sizes}
-                    onChange={(e) => setSizes(e.target.value)}
+                {legacyVariantNames.length > 0 && (
+                  <p role="note" style={{ margin: '0 0 16px', padding: '12px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5, color: 'var(--ink)', background: 'rgba(201,162,39,0.12)', border: '1px solid rgba(201,162,39,0.35)' }}>
+                    This product already has priced size options from the original catalogue ({legacyVariantNames.join(', ')}). The website shows those, so changes to this list will not appear on its product page.
+                  </p>
+                )}
+
+                {sizeList.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }} aria-label="Sizes on this product">
+                    {sizeList.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => {
+                          setSizeList((cur) => cur.filter((x) => x !== s));
+                          setSizesDirty(true);
+                        }}
+                        aria-label={`Remove size ${s}`}
+                        className="cult-pill-chip is-active"
+                        style={{ minHeight: 44 }}
+                      >
+                        {s} <span aria-hidden="true">×</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <input
+                    type="text"
+                    value={sizeDraft}
+                    onChange={(e) => setSizeDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        commitSizeDraft();
+                      }
+                    }}
+                    placeholder="Type a size, press Enter"
+                    aria-label="Add a size"
+                    maxLength={120}
                     className="cult-input"
-                    style={{ fontFamily: 'monospace', fontSize: 13 }}
+                    style={{ flex: '1 1 260px', minHeight: 44 }}
                   />
+                  <button
+                    type="button"
+                    onClick={commitSizeDraft}
+                    disabled={!sizeDraft.trim()}
+                    className="cult-pill-chip is-active"
+                    style={{ minHeight: 44, minWidth: 44 }}
+                  >
+                    Add size
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14, alignItems: 'center' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--subtle)' }}>
+                    Quick add
+                  </span>
+                  {SIZE_PRESETS.map((p) => (
+                    <button key={p.label} type="button" onClick={() => addSizes(p.sizes)} className="cult-pill-chip" style={{ minHeight: 44 }}>
+                      + {p.label}
+                    </button>
+                  ))}
+                  {sizeList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSizeList([]);
+                        setSizesDirty(true);
+                      }}
+                      className="cult-pill-chip"
+                      style={{ minHeight: 44 }}
+                    >
+                      Clear all
+                    </button>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -790,7 +940,42 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                   </p>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 20 }}>
+                  <div>
+                    <label htmlFor="compare_at_price" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>
+                      MRP (₹ INR)
+                    </label>
+                    <input
+                      id="compare_at_price"
+                      name="compare_at_price"
+                      type="number"
+                      step="1"
+                      min="0"
+                      value={compareAtPrice}
+                      onChange={(e) => onMrpChange(e.target.value)}
+                      placeholder="3499"
+                      className="cult-input"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="discount_percent" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>
+                      Discount %
+                    </label>
+                    <input
+                      id="discount_percent"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="99"
+                      value={discountInput}
+                      onChange={(e) => onDiscountChange(e.target.value)}
+                      disabled={!(Number(compareAtPrice) > 0)}
+                      placeholder={Number(compareAtPrice) > 0 ? '10' : 'Enter MRP first'}
+                      className="cult-input"
+                    />
+                  </div>
+
                   <div>
                     <label htmlFor="price" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>
                       Selling Price (₹ INR)
@@ -802,30 +987,19 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                       step="1"
                       min="0"
                       value={price}
-                      onChange={(e) => setPrice(e.target.value)}
+                      onChange={(e) => onPriceChange(e.target.value)}
                       placeholder="2899"
                       className="cult-input"
                       style={{ fontSize: 16, fontWeight: 700 }}
                     />
                   </div>
-
-                  <div>
-                    <label htmlFor="compare_at_price" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 6 }}>
-                      Original MRP / Strike Price (₹ INR)
-                    </label>
-                    <input
-                      id="compare_at_price"
-                      name="compare_at_price"
-                      type="number"
-                      step="1"
-                      min="0"
-                      value={compareAtPrice}
-                      onChange={(e) => setCompareAtPrice(e.target.value)}
-                      placeholder="3499"
-                      className="cult-input"
-                    />
-                  </div>
                 </div>
+                <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--subtle)' }}>
+                  Enter the MRP, then either a discount % (the selling price is worked out) or the selling price (the discount % is worked out).
+                  {Number(compareAtPrice) > 0 && Number(price) > 0 && Number(compareAtPrice) <= Number(price)
+                    ? ' The MRP is not higher than the selling price, so no discount will show on the website.'
+                    : ''}
+                </p>
 
                 {discountPercent > 0 && (
                   <div style={{ marginTop: 14 }}>
@@ -1027,7 +1201,7 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                   categoryName={categories.find((c) => c.slug === categorySlug)?.name || categorySlug}
                   description={description}
                   price={numPrice}
-                  sizes={sizes.split('\n').filter(Boolean)}
+                  sizes={sizeList}
                   variants={[]}
                   images={images}
                   initial={{
@@ -1225,8 +1399,6 @@ export function ProductForm({ initialData, product: productProp, categories, bra
       <input type="hidden" name="video_public_id" value={video?.publicId || ''} />
       <input type="hidden" name="spec_sheet_url" value={specSheet?.url || ''} />
       <input type="hidden" name="spec_sheet_public_id" value={specSheet?.publicId || ''} />
-      <input type="hidden" name="sizes" value={sizes} />
-      <input type="hidden" name="available_sizes" value={sizes} />
       <input type="hidden" name="variants_json" value={variantsJson} />
       <input type="hidden" name="seo_canonical_url" value={seoCanonical} />
       <input type="hidden" name="seo_title" value={seoTitle} />

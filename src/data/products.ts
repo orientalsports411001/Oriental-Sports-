@@ -1926,7 +1926,7 @@ function applySupabaseRows(data: any[], persist: boolean): void {
         images: row.images,
         description: row.description || sf.description,
         variants: row.variants && row.variants.length > 0 ? row.variants : sf.variants,
-        sizes: row.sizes && row.sizes.length > 0 ? row.sizes : sf.sizes,
+        sizes: p.metadata?.sizes_set ? (row.sizes ?? []) : row.sizes && row.sizes.length > 0 ? row.sizes : sf.sizes,
         category: cat,
         categoryName: sameCategory ? sf.categoryName : row.categoryName,
         subcategory: sameCategory ? sf.subcategory : row.subcategory,
