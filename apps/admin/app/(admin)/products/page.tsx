@@ -84,18 +84,16 @@ export default async function ProductsPage({
   // Add dbProducts not in allCached first
   for (const p of dbProducts) {
     const key = p.id || p.slug;
-    if (key && !seenKeys.has(key)) {
+    if (key && !seenKeys.has(key) && !allCached.some((c) => c.id === p.id || c.slug === p.slug)) {
       seenKeys.add(key);
       if (p.slug) seenKeys.add(p.slug);
-      if (!allCached.some((c) => c.id === p.id || c.slug === p.slug)) {
-        unifiedProducts.push(productMap.get(p.id) || p);
-      }
+      unifiedProducts.push(productMap.get(p.id) || p);
     }
   }
 
   // Add all base cached items
   for (const c of allCached) {
-    const resolved = productMap.get(c.id) || (c.slug ? productMap.get(c.slug) : c);
+    const resolved = productMap.get(c.slug) || productMap.get(c.id) || c;
     const key = resolved.id || resolved.slug;
     if (key && !seenKeys.has(key)) {
       seenKeys.add(key);

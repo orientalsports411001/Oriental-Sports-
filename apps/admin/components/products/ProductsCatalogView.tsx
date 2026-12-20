@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DeleteProductButton } from './DeleteProductButton';
@@ -262,6 +263,7 @@ export function ProductsCatalogView({
 
   return (
     <div>
+      <style>{`.product-status:focus-within .badge { outline: 2px solid currentColor; outline-offset: 3px; }`}</style>
       {/* Metric Cards Ribbon */}
       <div
         style={{
@@ -570,42 +572,13 @@ export function ProductsCatalogView({
                         {p.category_slug || 'General'}
                       </td>
 
-                      {/* Status Badge */}
-                      <td style={{ padding: '16px 20px' }}>
-                        <span
-                          className={`badge ${p.status}`}
-                          style={{
-                            fontSize: 11,
-                            padding: '4px 10px',
-                            borderRadius: 9999,
-                            fontWeight: 800,
-                            letterSpacing: '0.04em',
-                            textTransform: 'uppercase',
-                            background:
-                              p.status === 'published'
-                                ? 'rgba(34, 197, 94, 0.15)'
-                                : p.status === 'draft'
-                                ? 'rgba(255, 255, 255, 0.08)'
-                                : 'rgba(239, 68, 68, 0.15)',
-                            color:
-                              p.status === 'published'
-                                ? 'var(--success)'
-                                : p.status === 'draft'
-                                ? 'var(--muted)'
-                                : 'var(--error)',
-                            border:
-                              p.status === 'published'
-                                ? '1px solid rgba(34, 197, 94, 0.3)'
-                                : p.status === 'draft'
-                                ? '1px solid rgba(255, 255, 255, 0.14)'
-                                : '1px solid rgba(239, 68, 68, 0.3)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 5,
-                          }}
-                        >
-                          {p.status === 'published' ? '● Published' : p.status === 'draft' ? '○ Hidden' : 'Archived'}
-                        </span>
+                      <td style={{ padding: '10px 20px' }}>
+                        <ProductStatus
+                          product={p}
+                          onSaved={(status) => setProducts((prev) => prev.map((item) =>
+                            item.id === p.id || item.slug === p.slug ? { ...item, status } : item
+                          ))}
+                        />
                       </td>
 
                       {/* Price */}
@@ -713,3 +686,90 @@ export function ProductsCatalogView({
   );
 }
 
+
+
+function ProductStatus({ product: p, onSaved }: {
+  product: ProductItem;
+  onSaved: (status: ProductItem['status']) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function changeStatus(status: ProductItem['status']) {
+    if (saving || status === p.status) return;
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch('/api/products/toggle-visibility', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productId: p.id, status }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || result.status !== status) {
+        setError(result.error || 'Could not save status. Try again.');
+        return;
+      }
+      onSaved(status);
+    } catch {
+      setError('Could not save status. Check your connection and retry.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <label className="product-status" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', minHeight: 44, whiteSpace: 'nowrap' }}>
+        <span
+          className={`badge ${p.status}`}
+          style={{
+            fontSize: 11,
+            padding: '4px 10px',
+            borderRadius: 9999,
+            fontWeight: 800,
+            letterSpacing: '0.04em',
+            textTransform: 'uppercase',
+            background:
+              p.status === 'published'
+                ? 'rgba(34, 197, 94, 0.15)'
+                : p.status === 'draft'
+                ? 'rgba(255, 255, 255, 0.08)'
+                : 'rgba(239, 68, 68, 0.15)',
+            color:
+              p.status === 'published'
+                ? 'var(--success)'
+                : p.status === 'draft'
+                ? 'var(--muted)'
+                : 'var(--error)',
+            border:
+              p.status === 'published'
+                ? '1px solid rgba(34, 197, 94, 0.3)'
+                : p.status === 'draft'
+                ? '1px solid rgba(255, 255, 255, 0.14)'
+                : '1px solid rgba(239, 68, 68, 0.3)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+          }}
+        >
+          {saving ? 'Saving…' : p.status === 'published' ? '● Published' : p.status === 'draft' ? '○ Draft' : 'Archived'}
+          <ChevronDown size={13} aria-hidden />
+        </span>
+        <select
+          aria-label={`Status for ${p.name}`}
+          aria-busy={saving}
+          disabled={saving}
+          value={p.status}
+          onChange={(event) => changeStatus(event.target.value as ProductItem['status'])}
+          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: saving ? 'wait' : 'pointer', colorScheme: 'dark' }}
+        >
+          <option value="published">Publish</option>
+          <option value="draft">Draft</option>
+          <option value="archived">Archive</option>
+        </select>
+      </label>
+      {error && <div role="alert" style={{ color: 'var(--error)', fontSize: 12, maxWidth: 180, whiteSpace: 'normal' }}>{error}</div>}
+    </>
+  );
+}
