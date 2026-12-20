@@ -77,6 +77,23 @@
   z-index: 1;
   pointer-events: none;
 }
+/* No moving background for people who ask for less motion: the poster frame stays */
+@media (prefers-reduced-motion: reduce) {
+  .page-header-video { display: none; }
+}
+/* Media-only header (no text on top): show the video as it is, uncropped on phones, no scrim */
+.page-header--media-only {
+  width: 100%;
+  min-height: 0;
+  /* Include the navigation's bottom border. */
+  max-height: calc(100svh - var(--header-h) - var(--utility-h) - 1px);
+  aspect-ratio: 16 / 9;
+}
+.page-header--media-only .page-header-video {
+  object-fit: contain;
+  background: #000;
+}
+.page-header--media-only .page-header-media::after { display: none; }
 .page-header-media::after {
   content: '';
   position: absolute;
@@ -1092,6 +1109,10 @@
 }
 
 .court-service-title { margin-top: 16px; }
+@media (max-width: 359px) {
+  .court-service { grid-template-columns: minmax(0, 1fr); }
+  .court-service-title { font-size: 8vw; }
+}
 
 .court-service-desc {
   margin-top: 18px;
@@ -2234,7 +2255,7 @@
 }
 
 .installations-showcase-title {
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-size: clamp(min(8.5vw, 2.5rem), 6vw, 4.5rem);
   color: #FFFFFF;
   margin: 0 0 20px;
   line-height: 0.95;
@@ -2417,7 +2438,7 @@
 }
 
 .installations-card-title {
-  font-size: clamp(2.4rem, 5.2vw, 4.25rem);
+  font-size: clamp(min(8.5vw, 2.4rem), 5.2vw, 4.25rem);
   line-height: 0.95;
   margin: 0 0 20px;
   color: #FFFFFF;

@@ -20,6 +20,12 @@ interface PageHeaderProps {
   video?: string;
   aside?: React.ReactNode;
   children?: React.ReactNode;
+  /**
+   * Image/video headers only: show just the media, with no text drawn over it.
+   * The title is still rendered as a visually hidden h1 for screen readers and
+   * search engines (same approach as the homepage hero).
+   */
+  mediaOnly?: boolean;
 }
 
 /**
@@ -27,7 +33,7 @@ interface PageHeaderProps {
  * breadcrumbs, a condensed display title and a lead. Pass `eyebrow` only
  * when it states a fact the breadcrumb and title don't (sport · location).
  */
-export const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, lead, crumbs, image, video, aside, children }) => {
+export const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, lead, crumbs, image, video, aside, children, mediaOnly }) => {
   const crumbTrail = crumbs && crumbs.length > 0 && (
     <nav aria-label="Breadcrumb" className="crumbs">
       <ol>
@@ -42,7 +48,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, lead, cr
 
   if (image) {
     return (
-      <header className="page-header page-header--image on-dark">
+      <header className={`page-header page-header--image on-dark${mediaOnly ? ' page-header--media-only' : ''}`}>
         <div className="page-header-media" aria-hidden="true">
           <Img image={image} alt="" priority sizes="100vw" />
           {video && (
@@ -56,10 +62,13 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, lead, cr
               preload="auto"
               aria-hidden="true"
             >
-              <source src={video} type="video/webm" />
+              <source src={video} type={video.endsWith('.mp4') ? 'video/mp4' : 'video/webm'} />
             </video>
           )}
         </div>
+        {mediaOnly ? (
+          <h1 className="visually-hidden">{title.join(' ')}</h1>
+        ) : (
         <div className="container page-header-inner">
           {crumbTrail}
           <div className="page-header-copy">
@@ -69,6 +78,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({ eyebrow, title, lead, cr
             {children}
           </div>
         </div>
+        )}
       </header>
     );
   }

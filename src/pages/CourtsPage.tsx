@@ -28,23 +28,13 @@ export const CourtsPage: React.FC = () => (
       description="Complete sports infrastructure partner in Pune: court construction, multi-sport turfs, gym fit-outs, and professional maintenance for padel, pickleball, tennis, badminton and squash."
       canonicalPath="/courts"
     />
+    {/* Video only, no text over it (client's request); the title stays as a hidden h1 for SEO. */}
     <PageHeader
-      crumbs={[{ label: 'Home', to: '/' }, { label: 'Installations' }]}
-      eyebrow="Sports & Wellness Infrastructure · Pune & Maharashtra"
-      title={['Turnkey', 'Installations.']}
-      lead="Complete sports and wellness infrastructure partner — court construction, multi-sport turfs, gym fit-outs, and professional maintenance across Maharashtra."
+      title={['Turnkey Sports & Wellness Installations in Pune']}
       image={IMAGES.courtDusk}
-      video="/videos/courts-hero.webm"
-    >
-      <Reveal className="page-header-actions" delay={0.25}>
-        <a href="#court-inquiry" className="btn btn-light">
-          Inquire about a project <span className="btn-arrow" aria-hidden="true">→</span>
-        </a>
-        <a href={STORE_INFO.whatsappUrl} target="_blank" rel="noreferrer" className="btn btn-outline-light">
-          WhatsApp us
-        </a>
-      </Reveal>
-    </PageHeader>
+      video="/videos/sports_infra_solutions-web.mp4"
+      mediaOnly
+    />
 
     {/* SCS Sports Inspired Installations Showcase */}
     <InstallationsShowcase />
