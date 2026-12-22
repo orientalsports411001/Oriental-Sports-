@@ -662,6 +662,7 @@ export class AuthService {
         price: it.price,
         quantity: it.quantity,
         selected_variant: it.selectedVariant,
+        selected_size: it.selectedSize,
       })),
       created_at: new Date().toISOString(),
     };
@@ -849,6 +850,7 @@ export class AuthService {
         price: it.price,
         quantity: it.quantity,
         selected_variant: it.selectedVariant,
+        selected_size: it.selectedSize,
       })),
       created_at: updatedOrder.date ? `${updatedOrder.date}T12:00:00.000Z` : now,
       updated_at: now,

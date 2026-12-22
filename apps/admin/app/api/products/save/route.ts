@@ -65,21 +65,32 @@ function parseSpecRows(formData: FormData): SpecRow[] | undefined {
   }
 }
 
-/** Sizes are a free-form list (S, M, Bat 5, UK 9 ...): trimmed, de-duplicated, capped. `undefined` means the form did not send any. */
-function parseSizes(formData: FormData): string[] | undefined {
-  const raw = formData.get('sizes_json');
+type SizeRowIn = { label: string; price: number | null; mrp: number | null; soldOut: boolean };
+
+const toMoney = (v: any): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 && n <= 10_000_000 ? Math.round(n * 100) / 100 : null;
+};
+
+/**
+ * Sizes are a free-form list (S, M, Bat 5, UK 9 ...). Each can carry its own price, MRP and a sold-out flag.
+ * Labels are trimmed, de-duplicated (ignoring case) and capped. `undefined` means the form did not send any.
+ */
+function parseSizeRows(formData: FormData): SizeRowIn[] | undefined {
+  const raw = formData.get('size_rows_json');
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
   try {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return undefined;
     const seen = new Set<string>();
-    const out: string[] = [];
+    const out: SizeRowIn[] = [];
     for (const item of parsed) {
-      const s = String(item ?? '').replace(/\s+/g, ' ').trim().slice(0, 30);
-      const k = s.toLowerCase();
-      if (!s || seen.has(k)) continue;
+      const label = String(item?.label ?? '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      const k = label.toLowerCase();
+      if (!label || seen.has(k)) continue;
       seen.add(k);
-      out.push(s);
+      out.push({ label, price: toMoney(item?.price), mrp: toMoney(item?.mrp), soldOut: item?.soldOut === true });
       if (out.length >= 40) break;
     }
     return out;
@@ -121,7 +132,7 @@ export async function POST(req: Request) {
     // "Enquire on WhatsApp" instead of Add to bag, ticked per product.
     const enquireWhatsapp = getLatestNonEmpty(formData, 'enquire_whatsapp') === '1';
     const specRows = parseSpecRows(formData);
-    const sizesList = parseSizes(formData);
+    const sizeRows = parseSizeRows(formData);
     const seoTitle = getLatestNonEmpty(formData, 'seo_title') || `${name} | Oriental Sports Pune`;
     const seoDescription =
       getLatestNonEmpty(formData, 'seo_description') ||
@@ -199,7 +210,7 @@ export async function POST(req: Request) {
 
     // Specifications and sizes: use what the form sent; if it sent none (untouched), keep what is stored.
     const existingMeta =
-      specRows === undefined || sizesList === undefined
+      specRows === undefined || sizeRows === undefined
         ? await getRowMetadata([productId, originalSlug, saved.slug])
         : undefined;
     if (specRows !== undefined) {
@@ -207,9 +218,22 @@ export async function POST(req: Request) {
     } else if (Array.isArray(existingMeta?.spec_rows)) {
       supaPayload.metadata.spec_rows = existingMeta!.spec_rows;
     }
-    if (sizesList !== undefined) {
-      // `sizes` is a real column; `sizes_set` tells the storefront the admin chose this list, even if it is empty.
-      (supaPayload as Record<string, any>).sizes = sizesList;
+    if (sizeRows !== undefined) {
+      // `sizes` and `variants` are real columns. `variants` only exists when some size has its own price, MRP or is sold out.
+      // `sizes_set` tells the storefront the admin chose these lists, even if they are empty.
+      const sp = supaPayload as Record<string, any>;
+      sp.sizes = sizeRows.map((r) => r.label);
+      const priced = sizeRows.some((r) => r.price !== null || r.mrp !== null || r.soldOut);
+      sp.variants = priced
+        ? sizeRows.map((r, i) => ({
+            id: `${r.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'size'}-${i}`,
+            name: r.label,
+            inStock: !r.soldOut,
+            ...(r.price !== null
+              ? { price: r.price, originalPrice: r.mrp }
+              : { priceDelta: 0, ...(r.mrp !== null ? { originalPrice: r.mrp } : {}) }),
+          }))
+        : [];
       supaPayload.metadata.sizes_set = true;
     } else if (existingMeta?.sizes_set) {
       supaPayload.metadata.sizes_set = true;

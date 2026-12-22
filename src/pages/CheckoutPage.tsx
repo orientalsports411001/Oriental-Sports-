@@ -23,6 +23,7 @@ import { Img } from '../components/ui/Img';
 import { Logo } from '../components/brand/Logo';
 import { Order } from '../types/auth';
 import { generateOrderTimeline } from '../utils/orderTimeline';
+import { cartLineNeedsSize } from '../utils/sizeOptions';
 import {
   loadRazorpayScript,
   getRazorpayKey,
@@ -156,7 +157,8 @@ export const CheckoutPage: React.FC = () => {
 
   // If cart is empty, redirect back to bag
   useEffect(() => {
-    if (cart.length === 0) {
+    // Empty bag, or a line with several sizes and none chosen (an old bag): back to the bag to fix it.
+    if (cart.length === 0 || cart.some(cartLineNeedsSize)) {
       navigate('/cart');
     }
   }, [cart, navigate]);

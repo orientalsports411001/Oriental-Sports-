@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { mustChooseSize } from '../utils/sizeOptions';
 import {
   Heart,
   ShoppingBag,
@@ -34,6 +35,7 @@ const imageFor = (src: string, alt: string) => {
 export const WishlistPage: React.FC = () => {
   const { wishlist, toggleWishlist } = useWishlist();
   const { addToCart, openCart } = useCart();
+  const navigate = useNavigate();
   const { isAuthenticated, openAuthModal, signInWithGoogle } = useAuth();
   const [movingId, setMovingId] = useState<string | null>(null);
   const [moveAllStatus, setMoveAllStatus] = useState<string | null>(null);
@@ -55,6 +57,11 @@ export const WishlistPage: React.FC = () => {
 
   // Handle move single item to bag
   const handleMoveToBag = (product: (typeof PRODUCTS)[0]) => {
+    // Several sizes: the customer chooses on the product page rather than getting a bag line with no size.
+    if (mustChooseSize(product)) {
+      navigate(`/product/${product.slug}`);
+      return;
+    }
     addToCart(product, 1);
     setMovingId(product.id);
     setTimeout(() => {
@@ -65,12 +72,16 @@ export const WishlistPage: React.FC = () => {
 
   // Handle Move All to Bag
   const handleMoveAllToBag = () => {
+    let skipped = 0;
     wishlistedProducts.forEach((product) => {
-      if (product.inStock) {
-        addToCart(product, 1);
+      if (!product.inStock) return;
+      if (mustChooseSize(product)) {
+        skipped += 1;
+        return;
       }
+      addToCart(product, 1);
     });
-    setMoveAllStatus('Added to Bag!');
+    setMoveAllStatus(skipped > 0 ? `Added. ${skipped} need a size: open them to choose.` : 'Added to Bag!');
     setTimeout(() => {
       setMoveAllStatus(null);
       openCart();

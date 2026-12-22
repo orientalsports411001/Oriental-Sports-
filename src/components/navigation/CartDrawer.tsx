@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useCart, getItemUnitPrice } from '../../context/CartContext';
 import { Img } from '../ui/Img';
+import { cartLineNeedsSize } from '../../utils/sizeOptions';
 
 const FREE_DELIVERY_FROM = 2000;
 
@@ -107,9 +108,13 @@ export const CartDrawer: React.FC = () => {
               <span>Subtotal</span>
               <strong>₹{subtotal.toLocaleString('en-IN')}</strong>
             </div>
+            {cart.some(cartLineNeedsSize) && (
+              <p role="alert" className="cart-size-warn">An item has no size chosen. Choose it on the product page and remove this line.</p>
+            )}
             <button
               type="button"
               className="btn btn-primary btn-block btn-lg"
+              disabled={cart.some(cartLineNeedsSize)}
               onClick={() => {
                 closeCart();
                 navigate('/checkout');

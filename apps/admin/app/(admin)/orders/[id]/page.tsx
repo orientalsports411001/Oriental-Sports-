@@ -71,6 +71,7 @@ export default async function OrderDetailPage({
         price: it.price,
         quantity: it.quantity,
         selected_variant: it.selected_variant || 'Standard',
+        selected_size: it.selected_size,
       }));
     } else {
       order.status = cachedMatch.status || order.status;

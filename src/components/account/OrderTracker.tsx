@@ -81,7 +81,7 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({ order, defaultExpand
     safeItems.forEach((item) => {
       const prod = PRODUCTS.find((p) => p.id === item.productId || p.slug === item.productSlug);
       if (prod) {
-        addToCart(prod, item.quantity, item.selectedVariant);
+        addToCart(prod, item.quantity, item.selectedVariant, item.selectedSize);
       }
     });
     openCart();

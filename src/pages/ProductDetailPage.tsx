@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, FileDown, MessageCircle } from 'lucide-react';
 import { PRODUCTS, getLiveProducts, getLiveProductBySlug } from '../data/products';
@@ -10,6 +10,8 @@ import { Img } from '../components/ui/Img';
 import { STORE_INFO } from '../data/storeInfo';
 import { isCloudinaryUrl, getOptimizedImageUrl, generateSrcSet } from '../lib/cloudinary';
 import { Seo } from '../components/seo/Seo';
+import { SizeSelect } from '../components/products/SizeSelect';
+import { getSizeChoice, mustChooseSize, defaultSelection, priceRange, allOptionsSoldOut } from '../utils/sizeOptions';
 import { shouldEnquireOnWhatsApp, useDisciplines } from '../data/liveCategories';
 
 /** Studio shots have a -sm.webp twin; Cloudinary shots get auto-scaled srcset. */
@@ -40,8 +42,11 @@ export const ProductDetailPage: React.FC = () => {
 
   const [product, setProduct] = useState<Product | undefined>(() => getLiveProductBySlug(slug));
   const [activeImageIndex, setActiveImageIndex] = useState(0);
-  const [selectedVariant, setSelectedVariant] = useState<string>(product?.variants?.[0]?.name || '');
-  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes?.[0] || '');
+  // With several sizes nothing is chosen yet: the customer picks, so nobody buys the first size by accident.
+  const [selectedVariant, setSelectedVariant] = useState<string>(defaultSelection(product).variant);
+  const [selectedSize, setSelectedSize] = useState<string>(defaultSelection(product).size);
+  const [sizeError, setSizeError] = useState<string | null>(null);
+  const sizeRef = useRef<HTMLSelectElement>(null);
   const [quantity, setQuantity] = useState(1);
   const [addedAnimation, setAddedAnimation] = useState(false);
 
@@ -49,8 +54,9 @@ export const ProductDetailPage: React.FC = () => {
     const nextProduct = getLiveProductBySlug(slug);
     setProduct(nextProduct);
     setActiveImageIndex(0);
-    setSelectedVariant(nextProduct?.variants?.[0]?.name || '');
-    setSelectedSize(nextProduct?.sizes?.[0] || '');
+    setSelectedVariant(defaultSelection(nextProduct).variant);
+    setSelectedSize(defaultSelection(nextProduct).size);
+    setSizeError(null);
     setQuantity(1);
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
 
@@ -131,39 +137,64 @@ export const ProductDetailPage: React.FC = () => {
   const sameSport = allLive.filter((p) => p.category === product.category && isDifferent(p));
   const related = (sameSport.length > 0 ? sameSport : allLive.filter((p) => p.isFeatured && isDifferent(p))).slice(0, 4);
 
-  const activeVariantObj = product?.variants?.find((v) => v.name === selectedVariant);
+  // What is actually chosen, judged against the product's current options: a stale pick (the admin changed the
+  // sizes) counts as nothing, and a product with exactly one option has it chosen for the customer.
+  const sole = defaultSelection(product);
+  const optionValues = new Set((getSizeChoice(product)?.options ?? []).map((o) => o.value));
+  const effVariant = product?.variants?.length && optionValues.has(selectedVariant) ? selectedVariant : sole.variant;
+  const effSize = !product?.variants?.length && optionValues.has(selectedSize) ? selectedSize : sole.size;
+  const activeVariantObj = product?.variants?.find((v) => v.name === effVariant);
   const currentPrice =
     activeVariantObj?.price !== undefined
       ? activeVariantObj.price
       : (product?.price ?? 0) + (activeVariantObj?.priceDelta || 0);
 
-  const currentOriginalPrice = activeVariantObj?.originalPrice || product?.originalPrice;
+  // An option the admin gave its own price carries its own MRP (or none): the product's MRP belongs to a different size.
+  const hasOwnPrice = Boolean(activeVariantObj && typeof activeVariantObj.price === 'number' && 'originalPrice' in activeVariantObj);
+  const currentOriginalPrice = hasOwnPrice ? (activeVariantObj!.originalPrice ?? undefined) : activeVariantObj?.originalPrice || product?.originalPrice;
+  // Options with different prices and none chosen yet: say "From" instead of quoting one size's price.
+  const range = priceRange(product);
+  const showFrom = Boolean(range?.varies && !activeVariantObj);
   const discount =
     currentOriginalPrice && currentOriginalPrice > currentPrice
       ? Math.round(((currentOriginalPrice - currentPrice) / currentOriginalPrice) * 100)
       : null;
 
-  const isAvailableInStock = activeVariantObj !== undefined ? activeVariantObj.inStock : (product?.inStock ?? false);
+  const isAvailableInStock = allOptionsSoldOut(product) ? false : activeVariantObj !== undefined ? activeVariantObj.inStock : (product?.inStock ?? false);
   // Enquiry-only: ticked on the product, or its discipline is set to
   // "Enquire on WhatsApp" in the admin. Online checkout is replaced with a
   // spec-sheet download (when there is one) and a direct enquiry.
   const enquireOnly = shouldEnquireOnWhatsApp(product);
   const specRows = product.specRows ?? Object.entries(product.specs ?? {}).map(([label, value]) => ({ label, value }));
 
+  const sizeChoice = getSizeChoice(product);
+  const needsChoice = mustChooseSize(product);
+  const chosenSize = effVariant || effSize;
+
+  /** True when buying can go ahead; otherwise points the customer at the dropdown. */
+  const requireSize = () => {
+    if (!needsChoice || chosenSize) return true;
+    setSizeError(`Please select a ${sizeChoice?.kind === 'variant' ? 'size or option' : 'size'} first.`);
+    sizeRef.current?.focus();
+    sizeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  };
+
   const handleAddToCart = () => {
-    if (!product) return;
-    addToCart(product, quantity, selectedVariant, selectedSize);
+    if (!product || !requireSize()) return;
+    addToCart(product, quantity, effVariant, effSize);
     setAddedAnimation(true);
     setTimeout(() => setAddedAnimation(false), 1600);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, quantity, selectedVariant, selectedSize);
+    if (!requireSize()) return;
+    addToCart(product, quantity, effVariant, effSize);
     navigate('/checkout');
   };
 
   const getWhatsAppProductInquiry = () => {
-    const text = `Hello Oriental Sports Pune, I am inquiring about the ${product.name} (Price: ₹${currentPrice}) from your website. Is this available at your MG Road Camp store for pickup today?`;
+    const text = `Hello Oriental Sports Pune, I am inquiring about the ${product.name}${chosenSize ? ` (${chosenSize})` : ''} (Price: ₹${currentPrice}) from your website. Is this available at your MG Road Camp store for pickup today?`;
     return `https://wa.me/919890990022?text=${encodeURIComponent(text)}`;
   };
 
@@ -239,8 +270,9 @@ export const ProductDetailPage: React.FC = () => {
               <h1 className="pdp-title">{product.name}</h1>
 
               <div className="pdp-price">
-                <span className="pdp-price-now">₹{currentPrice.toLocaleString('en-IN')}</span>
-                {discount && (
+                {showFrom && <span className="pdp-price-from">From</span>}
+                <span className="pdp-price-now">₹{(showFrom ? range!.min : currentPrice).toLocaleString('en-IN')}</span>
+                {discount && !showFrom && (
                   <>
                     <s className="price-was">₹{currentOriginalPrice!.toLocaleString('en-IN')}</s>
                     <span className="price-off">{discount}% off</span>
@@ -254,50 +286,26 @@ export const ProductDetailPage: React.FC = () => {
                 {product.availabilityNote ?? (isAvailableInStock ? 'In stock at the Camp store' : 'Currently out of stock')}
               </p>
 
-              {product.variants && product.variants.length > 0 && (
-                <fieldset className="pdp-option">
-                  <legend className="field-label">Select Size / Option</legend>
-                  <div className="pdp-choices">
-                    {product.variants.map((v) => {
-                      const vPrice = v.price !== undefined ? v.price : (product.price + (v.priceDelta || 0));
-                      return (
-                        <button
-                          key={v.id}
-                          type="button"
-                          className="chip"
-                          aria-pressed={selectedVariant === v.name}
-                          onClick={() => setSelectedVariant(v.name)}
-                        >
-                          <span>{v.name}</span>
-                          {product.variants!.length > 1 && (
-                            <span style={{ opacity: 0.75, fontSize: '0.8125rem', marginLeft: '6px' }}>
-                              ₹{vPrice.toLocaleString('en-IN')}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </fieldset>
+              {sizeChoice && needsChoice && (
+                <SizeSelect
+                  id="pdp-size"
+                  label={sizeChoice.label}
+                  options={sizeChoice.options}
+                  value={sizeChoice.kind === 'variant' ? effVariant : effSize}
+                  onChange={(v) => {
+                    if (sizeChoice.kind === 'variant') setSelectedVariant(v);
+                    else setSelectedSize(v);
+                    setSizeError(null);
+                  }}
+                  showPrice={sizeChoice.kind === 'variant'}
+                  error={sizeError}
+                  selectRef={sizeRef}
+                />
               )}
-
-              {product.sizes && product.sizes.length > 0 && (!product.variants || product.variants.length === 0) && (
-                <fieldset className="pdp-option">
-                  <legend className="field-label">Size</legend>
-                  <div className="pdp-choices">
-                    {product.sizes.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className="chip"
-                        aria-pressed={selectedSize === s}
-                        onClick={() => setSelectedSize(s)}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
+              {sizeChoice && !needsChoice && (
+                <p className="pdp-option pdp-size-single">
+                  <span className="field-label">{sizeChoice.label}</span> {sizeChoice.options[0].label}
+                </p>
               )}
 
               {enquireOnly ? (

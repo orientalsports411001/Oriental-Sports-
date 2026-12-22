@@ -72,6 +72,7 @@ export interface AdminOrder {
     price: number;
     quantity: number;
     selected_variant?: string;
+    selected_size?: string;
   }[];
 }
 

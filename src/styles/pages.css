@@ -2600,3 +2600,12 @@
 
 /* Courts inquiry buttons wrap on narrow phones instead of pushing the page wider */
 .inquiry-section .btn { max-width: 100%; height: auto; white-space: normal; text-align: center; }
+
+/* Size dropdown on the product page */
+.pdp-size .select { max-width: 100%; }
+.pdp-size.has-error .select { border-color: var(--blood-highlight); box-shadow: 0 0 0 3px rgba(242, 13, 24, 0.28); }
+.pdp-size-error { margin: 0; font-size: 0.875rem; font-weight: 600; color: #FF6B6B; }
+.pdp-size-single { margin: 24px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.cart-size-warn { margin: 0 0 12px; font-size: 0.875rem; font-weight: 600; color: #FF6B6B; }
+.cart-line-warn { color: #FF6B6B; font-weight: 600; }
+.pdp-price-from { font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-right: 8px; align-self: center; }

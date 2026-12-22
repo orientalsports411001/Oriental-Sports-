@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCart, getItemUnitPrice } from '../context/CartContext';
 import { STORE_INFO } from '../data/storeInfo';
+import { cartLineNeedsSize } from '../utils/sizeOptions';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Img } from '../components/ui/Img';
 
@@ -87,6 +88,9 @@ export const CartPage: React.FC = () => {
                   <span className="badge">{item.product.categoryName}</span>
                   {item.selectedVariant ? <span className="meta-sep">· {item.selectedVariant}</span> : null}
                   {item.selectedSize ? <span className="meta-sep">· Size: {item.selectedSize}</span> : null}
+                  {cartLineNeedsSize(item) ? (
+                    <Link to={`/product/${item.product.slug}`} className="meta-sep cart-line-warn">· No size chosen. Choose one, then remove this line</Link>
+                  ) : null}
                   <span className="meta-sep">· ₹{getItemUnitPrice(item).toLocaleString('en-IN')} each</span>
                 </div>
 
@@ -195,13 +199,22 @@ export const CartPage: React.FC = () => {
             </div>
           </dl>
 
-          <Link
-            to="/checkout"
-            className="btn btn-primary btn-block btn-lg"
-            style={{ textAlign: 'center', textDecoration: 'none', marginBottom: '16px' }}
-          >
-            Proceed to Checkout <span className="btn-arrow" aria-hidden="true">→</span>
-          </Link>
+          {cart.some(cartLineNeedsSize) ? (
+            <>
+              <p role="alert" className="cart-size-warn">An item in your bag has no size chosen. Choose its size on the product page and remove this line, then check out.</p>
+              <button type="button" disabled className="btn btn-primary btn-block btn-lg" style={{ marginBottom: '16px' }}>
+                Proceed to Checkout
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/checkout"
+              className="btn btn-primary btn-block btn-lg"
+              style={{ textAlign: 'center', textDecoration: 'none', marginBottom: '16px' }}
+            >
+              Proceed to Checkout <span className="btn-arrow" aria-hidden="true">→</span>
+            </Link>
+          )}
 
           <div
             style={{

@@ -119,6 +119,7 @@ export async function GET(req: Request) {
                       price: it.price,
                       quantity: it.quantity,
                       selected_variant: it.selected_variant,
+                      selected_size: it.selected_size,
                     }))
                   : existing?.items || [],
             } as AdminOrder);

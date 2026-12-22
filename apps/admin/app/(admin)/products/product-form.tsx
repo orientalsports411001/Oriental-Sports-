@@ -35,17 +35,52 @@ function splitSizes(raw: string): string[] {
     .filter(Boolean);
 }
 
-/** Add sizes to a list without duplicates (case-insensitive), capped at 40. */
-function mergeSizes(list: string[], extra: string[]): string[] {
-  const out = [...list];
-  const seen = new Set(out.map((s) => s.toLowerCase()));
-  for (const s of extra) {
+/** One size the customer can pick, with an optional price of its own. Blank price = the product's selling price. */
+interface SizeRow {
+  label: string;
+  price: string;
+  mrp: string;
+  soldOut: boolean;
+}
+
+/** Append sizes (by label) to rows, ignoring duplicates (case-insensitive), capped at 40. */
+function appendRows(rows: SizeRow[], labels: string[]): SizeRow[] {
+  const out = [...rows];
+  const seen = new Set(out.map((r) => r.label.trim().toLowerCase()));
+  for (const l of labels) {
     if (out.length >= 40) break;
-    if (seen.has(s.toLowerCase())) continue;
-    seen.add(s.toLowerCase());
-    out.push(s);
+    if (seen.has(l.toLowerCase())) continue;
+    seen.add(l.toLowerCase());
+    out.push({ label: l, price: '', mrp: '', soldOut: false });
   }
   return out;
+}
+
+/** The product's sizes as editable rows, using the same rule as the website: an admin-saved list wins, else the original catalogue's. */
+function initialSizeRows(data: any): SizeRow[] {
+  const base = Number(data?.price) || 0;
+  const own: any[] = Array.isArray(data?.variants) ? data.variants : [];
+  const legacy: any[] = Array.isArray(data?.metadata?.storefront?.variants) ? data.metadata.storefront.variants : [];
+  const variants = data?.metadata?.sizes_set ? own : own.length > 0 ? own : legacy;
+  if (variants.length > 0) {
+    const rows: SizeRow[] = [];
+    const seen = new Set<string>();
+    for (const v of variants) {
+      const label = String(v?.name ?? '').trim();
+      if (!label || seen.has(label.toLowerCase())) continue;
+      seen.add(label.toLowerCase());
+      const price = typeof v.price === 'number' ? v.price : typeof v.priceDelta === 'number' && v.priceDelta !== 0 ? base + v.priceDelta : null;
+      rows.push({
+        label,
+        price: price !== null ? String(price) : '',
+        mrp: typeof v.originalPrice === 'number' ? String(v.originalPrice) : '',
+        soldOut: v.inStock === false,
+      });
+    }
+    return rows;
+  }
+  const stored: any[] = Array.isArray(data?.sizes) ? data.sizes : Array.isArray(data?.metadata?.storefront?.sizes) ? data.metadata.storefront.sizes : [];
+  return appendRows([], stored.map((s) => String(s).replace(/\s+/g, ' ').trim()).filter(Boolean));
 }
 
 /** Discount percent between an MRP and a selling price, to one decimal ("10", "12.5"). */
@@ -124,31 +159,26 @@ export function ProductForm({ initialData, product: productProp, categories, bra
   const [seoDescription, setSeoDescription] = useState(data?.seo_description || '');
   const [seoCanonical, setSeoCanonical] = useState(data?.seo_canonical_url || '');
 
-  // Dimensional Variants
   // Sizes: a free-form list per product (S, M, Bat 5, UK 9 ...). New products start with none.
-  const [sizeList, setSizeList] = useState<string[]>(() => {
-    const stored = Array.isArray(data?.sizes) ? data.sizes : Array.isArray(data?.metadata?.storefront?.sizes) ? data.metadata.storefront.sizes : [];
-    return mergeSizes([], stored.map((s: any) => String(s)));
-  });
-  // Older catalogue items carry priced size options (a price per size). The website shows those instead of the plain list.
-  const legacyVariantNames: string[] = Array.isArray(data?.variants) ? data.variants.map((v: any) => String(v?.name ?? '')).filter(Boolean) : [];
+  // Optionally each size has its own price, MRP and a sold-out flag.
+  const [sizeRows, setSizeRows] = useState<SizeRow[]>(() => initialSizeRows(data));
+  const [pricedMode, setPricedMode] = useState<boolean>(() => initialSizeRows(data).some((r) => r.price || r.mrp || r.soldOut));
   const [sizeDraft, setSizeDraft] = useState('');
   // Only sent when edited (a copy always sends it, since the new product has no stored list yet)
   const [sizesDirty, setSizesDirty] = useState(isDuplicate);
-  const addSizes = (raw: string[]) => {
-    if (raw.length === 0) return;
-    setSizeList((cur) => mergeSizes(cur, raw));
+  const addSizes = (labels: string[]) => {
+    if (labels.length === 0) return;
+    setSizeRows((cur) => appendRows(cur, labels));
     setSizesDirty(true);
   };
   const commitSizeDraft = () => {
     addSizes(splitSizes(sizeDraft));
     setSizeDraft('');
   };
-  const [variantsJson, setVariantsJson] = useState<string>(
-    data?.variants && data.variants.length > 0
-      ? JSON.stringify(data.variants, null, 2)
-      : '[]'
-  );
+  const updateSizeRow = (i: number, patch: Partial<SizeRow>) => {
+    setSizeRows((cur) => cur.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+    setSizesDirty(true);
+  };
 
   // Brand tags: saved brands, plus a way to add a new one and save it for next time
   const [brandList, setBrandList] = useState<string[]>(() => {
@@ -326,6 +356,16 @@ export function ProductForm({ initialData, product: productProp, categories, bra
       return;
     }
 
+    if (pricedMode) {
+      const bad = sizeRows.find((r) => (r.price.trim() !== '' && !(Number(r.price) > 0)) || (r.mrp.trim() !== '' && !(Number(r.mrp) > 0)));
+      if (bad) {
+        setSaveError(`Check the price for size "${bad.label}": it must be a number above 0, or left blank.`);
+        setActiveTab('details');
+        submitLockRef.current = false;
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     const formData = new FormData(e.currentTarget);
@@ -350,8 +390,20 @@ export function ProductForm({ initialData, product: productProp, categories, bra
     formData.set('spec_sheet_url', specSheet?.url || '');
     formData.set('spec_sheet_public_id', specSheet?.publicId || '');
     const pendingSizes = splitSizes(sizeDraft);
-    if (sizesDirty || pendingSizes.length > 0) formData.set('sizes_json', JSON.stringify(mergeSizes(sizeList, pendingSizes)));
-    formData.set('variants_json', variantsJson || '[]');
+    if (sizesDirty || pendingSizes.length > 0) {
+      const rows = appendRows(sizeRows, pendingSizes);
+      const num = (s: string) => (s.trim() === '' ? null : Number(s));
+      formData.set(
+        'size_rows_json',
+        JSON.stringify(
+          rows.map((r) =>
+            pricedMode
+              ? { label: r.label.trim(), price: num(r.price), mrp: num(r.mrp), soldOut: r.soldOut }
+              : { label: r.label.trim(), price: null, mrp: null, soldOut: false }
+          )
+        )
+      );
+    }
     formData.set('seo_title', seoTitle || `${trimmedName} | Oriental Sports Pune`);
     formData.set('seo_description', seoDescription || trimmedDesc || '');
     formData.set('seo_canonical_url', seoCanonical || '');
@@ -831,40 +883,105 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                 </label>
               </div>
 
-              {/* Sizes: a free-form list per product */}
+              {/* Sizes: a free-form list per product, optionally priced per size */}
               <div className="studio-surface">
                 <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
                   <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 4px', color: 'var(--ink)' }}>
                     Sizes
                   </h2>
                   <p style={{ margin: 0, fontSize: 13, color: 'var(--subtle)' }}>
-                    Type any size this product comes in, for example S, M, L, Bat 5, Bat SH, UK 9 or a racket grip. Customers pick one on the product page. Leave empty if it has no sizes.
+                    Type any size this product comes in, for example S, M, L, Bat 5, Bat SH, UK 9 or a racket grip. Customers pick one from a dropdown on the product page. Leave empty if it has no sizes.
                   </p>
                 </div>
 
-                {legacyVariantNames.length > 0 && (
-                  <p role="note" style={{ margin: '0 0 16px', padding: '12px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.5, color: 'var(--ink)', background: 'rgba(201,162,39,0.12)', border: '1px solid rgba(201,162,39,0.35)' }}>
-                    This product already has priced size options from the original catalogue ({legacyVariantNames.join(', ')}). The website shows those, so changes to this list will not appear on its product page.
-                  </p>
-                )}
-
-                {sizeList.length > 0 && (
+                {sizeRows.length > 0 && !pricedMode && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }} aria-label="Sizes on this product">
-                    {sizeList.map((s) => (
+                    {sizeRows.map((r, i) => (
                       <button
-                        key={s}
+                        key={r.label}
                         type="button"
                         onClick={() => {
-                          setSizeList((cur) => cur.filter((x) => x !== s));
+                          setSizeRows((cur) => cur.filter((_, idx) => idx !== i));
                           setSizesDirty(true);
                         }}
-                        aria-label={`Remove size ${s}`}
+                        aria-label={`Remove size ${r.label}`}
                         className="cult-pill-chip is-active"
                         style={{ minHeight: 44 }}
                       >
-                        {s} <span aria-hidden="true">×</span>
+                        {r.label} <span aria-hidden="true">×</span>
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {sizeRows.length > 0 && pricedMode && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }} aria-label="Sizes with their prices">
+                    <p style={{ margin: 0, fontSize: 12.5, color: 'var(--subtle)' }}>
+                      Leave Price blank to use this product's Selling Price{Number(price) > 0 ? ` (₹${Number(price).toLocaleString('en-IN')})` : ''}. Fill MRP to show a discount for that size. Tick Sold out to stop a size being bought.
+                    </p>
+                    {sizeRows.map((r, i) => {
+                      const sell = Number(r.price) > 0 ? Number(r.price) : Number(price) || 0;
+                      const off = Number(r.mrp) > sell && sell > 0 ? Math.round(((Number(r.mrp) - sell) / Number(r.mrp)) * 100) : 0;
+                      return (
+                        <div key={i} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', padding: 12, borderRadius: 12, border: '1px solid rgba(255,255,255,0.08)' }}>
+                          <input
+                            type="text"
+                            value={r.label}
+                            onChange={(e) => updateSizeRow(i, { label: e.target.value })}
+                            aria-label={`Size ${i + 1} name`}
+                            maxLength={30}
+                            className="cult-input"
+                            style={{ flex: '1 1 100%', minHeight: 44, fontWeight: 700 }}
+                          />
+                          <input
+                            type="number"
+                                                        step="1"
+                            value={r.mrp}
+                            onChange={(e) => updateSizeRow(i, { mrp: e.target.value })}
+                            placeholder="MRP"
+                            aria-label={`MRP for size ${r.label}`}
+                            className="cult-input"
+                            style={{ flex: '1 1 96px', minHeight: 44, minWidth: 0 }}
+                          />
+                          <input
+                            type="number"
+                                                        step="1"
+                            value={r.price}
+                            onChange={(e) => updateSizeRow(i, { price: e.target.value })}
+                            placeholder="Price ₹"
+                            aria-label={`Price for size ${r.label}`}
+                            className="cult-input"
+                            style={{ flex: '1 1 96px', minHeight: 44, minWidth: 0 }}
+                          />
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 13, color: 'var(--ink)', cursor: 'pointer', textTransform: 'none', letterSpacing: 'normal', fontWeight: 600 }}>
+                            <input
+                              type="checkbox"
+                              checked={r.soldOut}
+                              onChange={(e) => updateSizeRow(i, { soldOut: e.target.checked })}
+                              style={{ width: 20, height: 20 }}
+                            />
+                            Sold out
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSizeRows((cur) => cur.filter((_, idx) => idx !== i));
+                              setSizesDirty(true);
+                            }}
+                            aria-label={`Remove size ${r.label}`}
+                            className="cult-pill-chip"
+                            style={{ minHeight: 44, minWidth: 44 }}
+                          >
+                            Remove
+                          </button>
+                          {off > 0 && (
+                            <span style={{ flexBasis: '100%', fontSize: 12, fontWeight: 700, color: 'var(--gold-ink)' }}>
+                              {off}% off for {r.label}
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -905,11 +1022,11 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                       + {p.label}
                     </button>
                   ))}
-                  {sizeList.length > 0 && (
+                  {sizeRows.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSizeList([]);
+                        setSizeRows([]);
                         setSizesDirty(true);
                       }}
                       className="cult-pill-chip"
@@ -919,6 +1036,33 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                     </button>
                   )}
                 </div>
+
+                <label
+                  htmlFor="priced_sizes"
+                  style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginTop: 20, minHeight: 44, cursor: 'pointer', textTransform: 'none', letterSpacing: 'normal', fontWeight: 400 }}
+                >
+                  <input
+                    id="priced_sizes"
+                    type="checkbox"
+                    checked={pricedMode}
+                    onChange={(e) => {
+                      if (!e.target.checked && sizeRows.some((r) => r.price || r.mrp || r.soldOut)) {
+                        // switching off drops the per-size prices, so make that an explicit choice
+                        setSizeRows((cur) => cur.map((r) => ({ ...r, price: '', mrp: '', soldOut: false })));
+                      }
+                      setPricedMode(e.target.checked);
+                      setSizesDirty(true);
+                    }}
+                    style={{ width: 20, height: 20, marginTop: 2, flexShrink: 0 }}
+                  />
+                  <span style={{ fontSize: 14, color: 'var(--ink)' }}>
+                    <strong>Set a price, or mark sold out, per size</strong>
+                    <br />
+                    <span style={{ fontSize: 13, color: 'var(--subtle)' }}>
+                      For items where the size changes the price, such as weights or nets. The website shows "From" the lowest price, then the exact price once a size is picked.
+                    </span>
+                  </span>
+                </label>
               </div>
             </motion.div>
           </div>
@@ -1201,7 +1345,7 @@ export function ProductForm({ initialData, product: productProp, categories, bra
                   categoryName={categories.find((c) => c.slug === categorySlug)?.name || categorySlug}
                   description={description}
                   price={numPrice}
-                  sizes={sizeList}
+                  sizes={sizeRows.map((r) => r.label)}
                   variants={[]}
                   images={images}
                   initial={{
@@ -1399,7 +1543,6 @@ export function ProductForm({ initialData, product: productProp, categories, bra
       <input type="hidden" name="video_public_id" value={video?.publicId || ''} />
       <input type="hidden" name="spec_sheet_url" value={specSheet?.url || ''} />
       <input type="hidden" name="spec_sheet_public_id" value={specSheet?.publicId || ''} />
-      <input type="hidden" name="variants_json" value={variantsJson} />
       <input type="hidden" name="seo_canonical_url" value={seoCanonical} />
       <input type="hidden" name="seo_title" value={seoTitle} />
       <input type="hidden" name="seo_description" value={seoDescription} />

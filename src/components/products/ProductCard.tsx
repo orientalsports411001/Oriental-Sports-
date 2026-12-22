@@ -6,6 +6,7 @@ import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { Img } from '../ui/Img';
 import { shouldEnquireOnWhatsApp, useDisciplines } from '../../data/liveCategories';
+import { mustChooseSize, priceRange } from '../../utils/sizeOptions';
 import { isCloudinaryUrl, getOptimizedImageUrl, generateSrcSet } from '../../lib/cloudinary';
 
 interface ProductCardProps {
@@ -56,7 +57,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     navigate(`/product/${product.slug}`);
   };
 
-  const basePrice = product.price;
+  // Sizes with different prices: show the lowest, marked "From", and no discount (the MRP belongs to one size).
+  const range = priceRange(product);
+  const showFrom = Boolean(range?.varies);
+  const basePrice = showFrom ? range!.min : product.price;
   const originalPrice =
     product.originalPrice && product.originalPrice > basePrice
       ? product.originalPrice
@@ -106,6 +110,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   // Enquiry-only products (ticked on the product, or in a discipline the admin
   // marked "Enquire on WhatsApp") have no online checkout.
   const enquireOnly = shouldEnquireOnWhatsApp(product);
+  // Several sizes: the customer must choose one, so the card sends them to the product page instead of adding blind.
+  const needsSize = mustChooseSize(product);
   const whatsAppHref = `https://wa.me/919890990022?text=${encodeURIComponent(
     `Hello Oriental Sports Pune, I am inquiring about the ${product.name} (Price: ₹${basePrice}) from your website. Is this available at your MG Road Camp store for pickup today?`
   )}`;
@@ -184,8 +190,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Pricing Row + Direct Add Action */}
         <div className="ecom-card-bottom-row">
           <div className="ecom-card-pricing">
+            {showFrom && <span className="ecom-price-from">From</span>}
             <span className="ecom-price-current">₹{basePrice.toLocaleString('en-IN')}</span>
-            {originalPrice && originalPrice > basePrice && (
+            {!showFrom && originalPrice && originalPrice > basePrice && (
               <>
                 <s className="ecom-price-original">₹{originalPrice.toLocaleString('en-IN')}</s>
                 <span className="ecom-price-discount">{discount}% off</span>
@@ -205,6 +212,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <MessageCircle size={13} strokeWidth={2.5} />
               <span>Enquire</span>
             </a>
+          ) : needsSize ? (
+            <Link
+              to={`/product/${product.slug}`}
+              className="ecom-card-add-btn ecom-card-add-btn--link"
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`Select a size for ${product.name}`}
+            >
+              <span className="lbl-long">Select size</span>
+              <span className="lbl-short" aria-hidden="true">Sizes</span>
+            </Link>
           ) : (
             /* Clean E-Commerce Add Button */
             <button

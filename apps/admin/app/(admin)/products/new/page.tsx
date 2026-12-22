@@ -57,6 +57,14 @@ export default async function NewProductPage({ searchParams }: { searchParams: {
           compare_at_price: src.compare_at_price,
           images: src.images ?? [],
           sizes: Array.isArray(src.sizes) ? src.sizes : Array.isArray(m.storefront?.sizes) ? m.storefront.sizes : [],
+          // Priced options, by the same rule the website uses (an admin-saved list wins, else the original catalogue's)
+          variants: m.sizes_set
+            ? (src.variants ?? [])
+            : Array.isArray(src.variants) && src.variants.length > 0
+              ? src.variants
+              : Array.isArray(m.storefront?.variants)
+                ? m.storefront.variants
+                : [],
           image_fit: m.image_fit ?? 'cover',
           // Video / PDF are kept, but without their Cloudinary ids, so deleting them here can never delete the original's file.
           video_url: m.video_url ?? null,
