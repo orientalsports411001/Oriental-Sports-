@@ -46,7 +46,7 @@ export const ProductDetailPage: React.FC = () => {
   const [selectedVariant, setSelectedVariant] = useState<string>(defaultSelection(product).variant);
   const [selectedSize, setSelectedSize] = useState<string>(defaultSelection(product).size);
   const [sizeError, setSizeError] = useState<string | null>(null);
-  const sizeRef = useRef<HTMLSelectElement>(null);
+  const sizeRef = useRef<HTMLButtonElement>(null);
   const [quantity, setQuantity] = useState(1);
   const [addedAnimation, setAddedAnimation] = useState(false);
 

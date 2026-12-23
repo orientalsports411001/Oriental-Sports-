@@ -1,11 +1,14 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Product, CartItem } from '../types';
+import { getSizeChoice } from '../utils/sizeOptions';
 
 interface CartContextType {
   cart: CartItem[];
   addToCart: (product: Product, quantity?: number, selectedVariant?: string, selectedSize?: string) => void;
   removeFromCart: (productId: string, selectedVariant?: string, selectedSize?: string) => void;
   updateQuantity: (productId: string, quantity: number, selectedVariant?: string, selectedSize?: string) => void;
+  /** Change the size of the bag line at `index`; a line that already has that size takes its quantity. */
+  changeLineSize: (index: number, value: string) => void;
   clearCart: () => void;
   isCartOpen: boolean;
   openCart: () => void;
@@ -115,6 +118,30 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   };
 
+  const changeLineSize = (index: number, value: string) => {
+    setCart((prev) => {
+      const line = prev[index];
+      const choice = getSizeChoice(line?.product);
+      if (!line || !choice || !choice.options.some((o) => o.value === value && o.inStock)) return prev;
+      const next: CartItem =
+        choice.kind === 'variant' ? { ...line, selectedVariant: value } : { ...line, selectedSize: value };
+      if (next.selectedVariant === line.selectedVariant && next.selectedSize === line.selectedSize) return prev;
+      const twin = prev.findIndex(
+        (item, i) =>
+          i !== index &&
+          item.product.id === next.product.id &&
+          item.selectedVariant === next.selectedVariant &&
+          item.selectedSize === next.selectedSize
+      );
+      if (twin > -1) {
+        return prev
+          .map((item, i) => (i === twin ? { ...item, quantity: item.quantity + line.quantity } : item))
+          .filter((_, i) => i !== index);
+      }
+      return prev.map((item, i) => (i === index ? next : item));
+    });
+  };
+
   const clearCart = () => {
     setCart([]);
     setPromoCode('');
@@ -154,6 +181,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         addToCart,
         removeFromCart,
         updateQuantity,
+        changeLineSize,
         clearCart,
         isCartOpen,
         openCart,

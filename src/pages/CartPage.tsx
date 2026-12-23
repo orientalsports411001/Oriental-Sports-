@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { useCart, getItemUnitPrice } from '../context/CartContext';
 import { STORE_INFO } from '../data/storeInfo';
-import { cartLineNeedsSize } from '../utils/sizeOptions';
+import { cartLineNeedsSize, mustChooseSize } from '../utils/sizeOptions';
+import { CartSizeSelect } from '../components/products/CartSizeSelect';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Img } from '../components/ui/Img';
 
@@ -23,6 +24,7 @@ export const CartPage: React.FC = () => {
     cart,
     removeFromCart,
     updateQuantity,
+    changeLineSize,
     subtotal,
     shipping,
     discount,
@@ -70,7 +72,7 @@ export const CartPage: React.FC = () => {
       <div className="container cart-grid">
         <ul className="cart-lines" aria-label="Items in your bag">
           {cart.map((item, idx) => (
-            <li key={`${item.product.id}-${item.selectedVariant}-${item.selectedSize}-${idx}`} className="cart-line">
+            <li key={`${item.product.id}-${idx}`} className="cart-line">
               <Link to={`/product/${item.product.slug}`} className="cart-line-media" tabIndex={-1} aria-hidden="true">
                 <Img image={item.product.images[0]} alt="" sizes="112px" />
               </Link>
@@ -86,13 +88,12 @@ export const CartPage: React.FC = () => {
 
                 <div className="cart-line-meta">
                   <span className="badge">{item.product.categoryName}</span>
-                  {item.selectedVariant ? <span className="meta-sep">· {item.selectedVariant}</span> : null}
-                  {item.selectedSize ? <span className="meta-sep">· Size: {item.selectedSize}</span> : null}
-                  {cartLineNeedsSize(item) ? (
-                    <Link to={`/product/${item.product.slug}`} className="meta-sep cart-line-warn">· No size chosen. Choose one, then remove this line</Link>
-                  ) : null}
+                  {!mustChooseSize(item.product) && item.selectedVariant ? <span className="meta-sep">· {item.selectedVariant}</span> : null}
+                  {!mustChooseSize(item.product) && item.selectedSize ? <span className="meta-sep">· Size: {item.selectedSize}</span> : null}
                   <span className="meta-sep">· ₹{getItemUnitPrice(item).toLocaleString('en-IN')} each</span>
                 </div>
+
+                <CartSizeSelect item={item} index={idx} onChange={(v) => changeLineSize(idx, v)} />
 
                 <div className="cart-line-actions">
                   <div className="qty-control" role="group" aria-label={`Quantity for ${item.product.name}`}>
@@ -201,7 +202,7 @@ export const CartPage: React.FC = () => {
 
           {cart.some(cartLineNeedsSize) ? (
             <>
-              <p role="alert" className="cart-size-warn">An item in your bag has no size chosen. Choose its size on the product page and remove this line, then check out.</p>
+              <p role="alert" className="cart-size-warn">Choose a size for each item in your bag to check out.</p>
               <button type="button" disabled className="btn btn-primary btn-block btn-lg" style={{ marginBottom: '16px' }}>
                 Proceed to Checkout
               </button>

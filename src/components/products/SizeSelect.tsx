@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SizeOption } from '../../utils/sizeOptions';
+import { SizeDropdown } from './SizeDropdown';
 
 interface SizeSelectProps {
   id: string;
@@ -10,31 +11,25 @@ interface SizeSelectProps {
   /** Show each option's price next to its name (priced options). */
   showPrice?: boolean;
   error?: string | null;
-  selectRef?: React.Ref<HTMLSelectElement>;
+  selectRef?: React.Ref<HTMLButtonElement>;
 }
 
-/** Native dropdown, so phones open their own picker. Nothing is chosen until the customer picks. */
+/** Size picker on the product page. Nothing is chosen until the customer picks. */
 export const SizeSelect: React.FC<SizeSelectProps> = ({ id, label, options, value, onChange, showPrice, error, selectRef }) => (
   <div className={`pdp-option pdp-size${error ? ' has-error' : ''}`}>
-    <label htmlFor={id} className="field-label">{label}</label>
-    <select
+    <span id={`${id}-label`} className="field-label">{label}</span>
+    <SizeDropdown
       id={id}
-      ref={selectRef}
-      className="select"
+      labelledBy={`${id}-label`}
+      options={options}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
-    >
-      <option value="">Select {label.toLowerCase()}</option>
-      {options.map((o) => (
-        <option key={o.value} value={o.value} disabled={!o.inStock}>
-          {o.label}
-          {showPrice && o.price !== undefined ? ` — ₹${o.price.toLocaleString('en-IN')}` : ''}
-          {!o.inStock ? ' (out of stock)' : ''}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      placeholder={`Select ${label.toLowerCase()}`}
+      showPrice={showPrice}
+      invalid={!!error}
+      describedBy={error ? `${id}-error` : undefined}
+      buttonRef={selectRef}
+    />
     {error && (
       <p id={`${id}-error`} role="alert" className="pdp-size-error">{error}</p>
     )}

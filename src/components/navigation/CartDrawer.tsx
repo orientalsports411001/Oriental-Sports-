@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useCart, getItemUnitPrice } from '../../context/CartContext';
 import { Img } from '../ui/Img';
-import { cartLineNeedsSize } from '../../utils/sizeOptions';
+import { cartLineNeedsSize, mustChooseSize } from '../../utils/sizeOptions';
+import { CartSizeSelect } from '../products/CartSizeSelect';
 
 const FREE_DELIVERY_FROM = 2000;
 
 /** Bag drawer — light panel, delivery progress, lines, one clear next step. */
 export const CartDrawer: React.FC = () => {
-  const { cart, isCartOpen, closeCart, removeFromCart, updateQuantity, subtotal } = useCart();
+  const { cart, isCartOpen, closeCart, removeFromCart, updateQuantity, changeLineSize, subtotal } = useCart();
   const navigate = useNavigate();
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -66,13 +67,15 @@ export const CartDrawer: React.FC = () => {
           ) : (
             <ul className="drawer-lines">
               {cart.map((item, idx) => (
-                <li key={`${item.product.id}-${item.selectedVariant}-${item.selectedSize}-${idx}`} className="drawer-line">
+                <li key={`${item.product.id}-${idx}`} className="drawer-line">
                   <Link to={`/product/${item.product.slug}`} onClick={closeCart} className="drawer-line-media" tabIndex={-1} aria-hidden="true">
                     <Img image={item.product.images[0]} alt="" sizes="80px" />
                   </Link>
                   <div className="drawer-line-body">
                     <Link to={`/product/${item.product.slug}`} onClick={closeCart} className="cart-line-name">{item.product.name}</Link>
-                    {(item.selectedVariant || item.selectedSize) && (
+                    {mustChooseSize(item.product) ? (
+                      <CartSizeSelect item={item} index={idx} onChange={(v) => changeLineSize(idx, v)} />
+                    ) : (item.selectedVariant || item.selectedSize) && (
                       <p className="cart-line-options">{[item.selectedVariant, item.selectedSize].filter(Boolean).join(' · ')}</p>
                     )}
                     <div className="cart-line-foot">
@@ -109,7 +112,7 @@ export const CartDrawer: React.FC = () => {
               <strong>₹{subtotal.toLocaleString('en-IN')}</strong>
             </div>
             {cart.some(cartLineNeedsSize) && (
-              <p role="alert" className="cart-size-warn">An item has no size chosen. Choose it on the product page and remove this line.</p>
+              <p role="alert" className="cart-size-warn">Choose a size for each item to check out.</p>
             )}
             <button
               type="button"
